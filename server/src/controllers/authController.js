@@ -11,8 +11,17 @@ export const register = async (req, res, next) => {
 
 export const login = async (req, res, next) => {
   try {
-    const result = await service.login(req.body);
-    res.status(200).json(result);
+    const body = req.body
+    const ipAddress = req.ip
+    const userAgent = req.headers['user-agent'] || "n/a"
+    // console.log('req',req.headers['user-agent'])
+    const result = await service.login({body,ipAddress,userAgent});
+    console.log('result',result)
+    res.cookie("refreshToken", result.refreshToken,{
+      httpOnly:false,
+      secure:false
+    })
+    res.status(200).json({token:result.accessToken, user:result.user});
   } catch (err) {
     next(err);
   }
