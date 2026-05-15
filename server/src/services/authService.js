@@ -80,3 +80,51 @@ export const login = async ({ body,ipAddress,userAgent }) => {
     },
   };
 };
+
+export const rfToken = async(oldRefreshToken,ipAddress,userAgent) => {
+ console.log("OldRefreshToken",oldRefreshToken)
+ if(!oldRefreshToken) {
+  throw createError(401,"Refresh token is required")
+}
+const savedToken = await prisma.refreshToken.findUnique({
+  where: { token: oldRefreshToken },
+  include:{user:true}
+})
+if(!savedToken) {
+  throw createError(400,"Invalid refresh token")
+}
+if(savedToken.expiresAt < new Date()) {
+  await prisma.refreshToken.delete({where:{token:oldRefreshToken}})
+  throw createError(400,"Refresh token expired")
+}
+await prisma.refreshToken.delete({where:{token:oldRefreshToken}})
+  const newAccessToken = jwt.sign({ id: savedToken.userId },process.env.JWT_SECRET,{ expiresIn: "1m" });
+  const newRefreshToken = jwt.sign({ id: savedToken.userId },process.env.REFRESH_SECRET,{ expiresIn: "15d" });
+  const decode = jwt.decode(newRefreshToken)
+
+   await prisma.refreshToken.create({
+    data:{
+      userId:savedToken.userId,
+      token: newRefreshToken,
+      expiresAt: new Date(decode.exp * 1000),
+      ipAddress : ipAddress || "n/a",
+      userAgent : userAgent
+    }
+  })
+
+  return{
+    newAccessToken,
+    newRefreshToken,
+  }
+
+
+}
+
+export const logout = async(refreshToken) => {
+  console.log("Logout refresh token",refreshToken)  
+  if(!refreshToken) {
+    throw createError(400,"Refresh token is required")
+  }
+  await prisma.refreshToken.delete({where:{token:refreshToken}})
+  return
+}
